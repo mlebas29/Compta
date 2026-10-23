@@ -28,8 +28,8 @@ Sections actuellement intégrées :
    ('Cohérence'/'Divers') existe déjà, on la renomme en 'DIVERS' (au lieu
    de re-insérer), corrigeant l'écart entre CONV et le label tab2.
    Convention : la chirurgie structurelle (insertion row + redim NR) reste
-   de la responsabilité de cette migration ; tool_sync_from_witness
-   propage ensuite le contenu statique sur dimensions alignées.
+   de la responsabilité de cette migration ; le contenu statique n'est
+   propagé par aucun outil livré (repli : Compta_upgrade_classeur.md).
 
 3. Alarmes formules sur synthèses + alarme métier Cotations
    Pose des cellules d'alarme :

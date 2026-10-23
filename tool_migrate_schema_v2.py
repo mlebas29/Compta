@@ -160,7 +160,7 @@ def _family_cols_range(nr, prefix, ref_col_0):
     return (min(cols), max(cols))
 
 
-# ---- Cell snapshot helpers (duplication minimale de tool_sync_from_witness) ----
+# ---- Cell snapshot helpers ----
 def _side_dict(side):
     return {
         'Color': side.Color, 'LineWidth': side.LineWidth,
@@ -300,7 +300,7 @@ def read_conv_from_template(target_path, log):
 
 def write_conv_to_target(xdoc, nr_tgt, cells, log):
     """Écrit les snapshots CONV (head + body) sur la cible, filtrant les
-    cellules avec formule (source ou cible) comme tool_sync_from_witness.
+    cellules avec formule (source ou cible).
 
     Skip entier si la cible a déjà un body CONV rempli : protège à la fois
     le témoin (source de vérité pour le contenu CONV) et toute retouche
@@ -447,12 +447,15 @@ def ensure_conventions_table(xdoc, nr, log):
       CONV_r2     = CONV_r1 + 21        (row de ⚓ bot — 22 lignes totales)
 
     Idempotent : si CONVnom existe déjà, no-op. Sinon crée les 3 NRs + pose
-    les ⚓ aux bornes. Le remplissage du body (tête/body/pied + fond ⚓) est
-    fait par `tool_sync_from_witness.py` (TABLES_COPY_BODY + cleanup cible).
+    les ⚓ aux bornes. Le remplissage du body (tête/body/pied + fond ⚓) vient
+    de `write_conv_to_target`, si un template a été lu en préambule ; aucun
+    outil livré ne le fait autrement. Un classeur sans PATlabel (ni marqueurs)
+    ne se monte pas : repli de `Compta_upgrade_classeur.md` (repartir du
+    template, réimporter les données).
 
     Note : le cleanup des résidus (ancien cartouche vert, cellules col M
-    hors nouveau CONV) est fait côté sync, pas ici, pour ne pas toucher au
-    témoin qui est la source de vérité.
+    hors nouveau CONV) n'est pas fait ici, pour ne pas toucher au témoin
+    qui est la source de vérité ; aucun outil livré ne le fait.
     """
     import re as _re
     if nr.hasByName('CONVnom'):
@@ -2046,7 +2049,7 @@ def migrate(path):
         # Patrimoine sur F:I pour cohérence visuelle (grille hair).
         ensure_pat_extension_nrs(xdoc, nr, log)
         # C'''. Remplissage CONV (head + body) depuis le template adjacent
-        # (si lu en préambule). Filtre formules (comme tool_sync_from_witness).
+        # (si lu en préambule). Filtre formules.
         if conv_data:
             write_conv_to_target(xdoc, nr, conv_data, log)
         if hasattr(cr, 'refresh'):

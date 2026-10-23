@@ -193,7 +193,7 @@ ANCHOR_TABLES = [
     ('Patrimoine',     'PATlabel',     None,  False),
     # CONV absent volontairement : c'est un tableau statique créé par
     # ensure_conventions_table (tool_migrate), invariant entre classeurs et
-    # propagé tel quel par tool_sync_from_witness. Pas de bornes dynamiques
+    # rempli depuis le template. Pas de bornes dynamiques
     # à valider/ajuster.
     (SHEET_PLUS_VALUE, 'PVLsection',   None,  False),
 ]
