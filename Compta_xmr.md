@@ -77,6 +77,7 @@ Prérequis : `monerod` en service, **synchronisé**, avec `rpc-login` (RPC compl
 | `credential_id` | ID GPG du **mot de passe wallet** |
 | `max_days_back` | fenêtre d'historique des opérations collectées |
 | `refresh_timeout` / `tunnel_timeout` | délais (s) |
+| `pre_fetch_cmd` | facultative : commande qui rend le serveur prêt avant le tunnel (ex. ouvrir le volume où vivent les wallets) ; échec → site en ✗ sans tunnel. Cf. `Compta_site.md` § 4.1 |
 
 Les wallets (clé, nom de fichier, libellé) sont déclarés dans `config_accounts.json` (`XMR.accounts[].wallet_key` / `wallet_name` / `name`).
 

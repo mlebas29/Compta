@@ -47,6 +47,9 @@ CONFIG_FILE = BASE_DIR / 'config.ini'
 # par-dessus son parent : l'orchestrateur reste PROPRIÉTAIRE de ses processus,
 # et l'échec emprunte son chemin normal (statistiques, journal, compte rendu).
 ANNULATIONS = BASE_DIR / 'logs' / 'cancel'
+# `pre_fetch_cmd` d'un site (cf. fetch_site) : préparer une source n'est pas
+#   collecter ; au-delà, elle est tenue pour indisponible.
+PRE_FETCH_TIMEOUT = 60
 
 BUDGET_MACHINE = 300   # le site travaille seul — un blocage machine meurt
                        #   toujours aussi vite qu'avant
@@ -224,6 +227,29 @@ class ComptaFetcher:
         print(f"{prefix}{timestamp} → {site_name} ({site})...", flush=True)
         t0 = time.monotonic()  # #150 total wall-clock du site → machine = total − Σ⏳
 
+        # `pre_fetch_cmd` (facultatif, config.ini de la section du site) : une
+        # commande qui prépare la source avant la collecte — monter, réveiller,
+        # ouvrir un accès. Code non nul (ou délai dépassé) → site en ✗, sans
+        # lancer le fetcher : son échec dirait moins bien la cause.
+        pre_cmd = self.config.get(site, 'pre_fetch_cmd', fallback='').strip()
+        if pre_cmd:
+            import shlex
+            argv = [os.path.expanduser(a) for a in shlex.split(pre_cmd)]
+            try:
+                pre = subprocess.run(argv, capture_output=True, text=True,
+                                     timeout=PRE_FETCH_TIMEOUT)
+                pre_ok, detail = pre.returncode == 0, (
+                    (pre.stderr or pre.stdout).strip().splitlines()[-1:] or
+                    [f"code retour {pre.returncode}"])[0]
+            except (OSError, subprocess.TimeoutExpired) as e:
+                pre_ok, detail = False, str(e)
+            if not pre_ok:
+                msg = f"source non prête : pre_fetch_cmd a échoué ({detail})"
+                self._verdict(prefix, site,
+                              f"✗ ({int(round(time.monotonic() - t0))}s) {msg}")
+                self.stats['errors'].append(f"{site}: {msg}")
+                return False
+
         try:
             # Invocation directe : laisse le shebang du script cible imposer
             # son interpréteur (notamment `python3-uno` pour cpt_fetch_quotes
@@ -234,7 +260,6 @@ class ComptaFetcher:
             # PYTHONPATH=BASE_DIR pour que les fetchers custom/ trouvent les
             # modules PUB (inc_fetch, inc_excel_schema, ...) à l'import —
             # sys.path par défaut prend le dossier du script (= custom/).
-            import os
             env = {**os.environ}
             existing = env.get('PYTHONPATH', '')
             env['PYTHONPATH'] = (f"{BASE_DIR}{os.pathsep}{existing}"

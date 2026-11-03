@@ -216,6 +216,8 @@ max_days_back = 90                   # optionnel — override du global
 # autres clés selon le fetcher (timeout, headed, etc.)
 ```
 
+Clé commune à tous les sites, lue par `cpt_fetch.py` et non par le fetcher : **`pre_fetch_cmd`** (facultative), une commande lancée avant la collecte pour préparer la source (monter, réveiller, ouvrir un accès). `~` est développé, pas de shell ; code non nul ou plus de 60 s → site en ✗ « source non prête », sans lancer le fetcher.
+
 Une fois la section présente, relancer `cpt_gui.py` : FOO apparaît dans l'onglet Sites et tout le reste se fait via la GUI.
 
 ### 4.2 Suite via la **GUI Configuration** de `cpt_gui.py`
