@@ -189,8 +189,12 @@ class WiseFetcher(BaseFetcher):
         self._dump_page_debug('all_transactions_landing', force=self.verbose)
 
         # 1. Ouvrir le tiroir de téléchargement (bouton « Télécharger », icône ↓).
+        #    Renommé « Export » par Wise (constaté le 12/11/2026) ; l'icône
+        #    download-icon sert de repli si le libellé change encore.
         dl_btn = self.page.locator(
-            "button[aria-label='Télécharger'], button[aria-label='Download']")
+            "button[aria-label='Télécharger'], button[aria-label='Download'], "
+            "button[aria-label='Export'], button[aria-label='Exporter'], "
+            "button:has([data-testid='download-icon'])")
         try:
             dl_btn.first.wait_for(state="visible", timeout=15000)
         except PlaywrightTimeout:
@@ -215,7 +219,7 @@ class WiseFetcher(BaseFetcher):
         dest_path = self.dropbox_dir / 'transaction-history.csv'
         action = self.page.locator(
             "button[aria-label='Télécharger'], button:has-text('Télécharger'), "
-            "button:has-text('Download')")
+            "button:has-text('Download'), button:has-text('Export')")
         try:
             with self.page.expect_download(timeout=DOWNLOAD_TIMEOUT_S * 1000) as dl_info:
                 action.last.click()

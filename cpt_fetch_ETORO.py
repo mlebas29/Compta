@@ -262,26 +262,29 @@ class EtoroFetcher(BaseFetcher):
                 "input[type='email'], input[id*='username'], "
                 "input[autocomplete='username'], input[data-automation='login-sts-username']"
             )
-            if email_input.count() > 0:
-                email_input.first.wait_for(state="visible", timeout=5000)
-                email_input.first.fill(username)
-                time.sleep(0.5)
-                self.logger.debug("Email/username rempli")
-            else:
-                self.logger.debug("Champ email/username non trouvé")
+            # wait_for et non count() : le formulaire (SPA) peut naître après
+            # domcontentloaded — count() à 0 abandonnait en silence (12/11/2026).
+            try:
+                email_input.first.wait_for(state="visible", timeout=15000)
+            except PlaywrightTimeout:
+                self.logger.warning("Champ email/username non trouvé (15 s) — login manuel")
                 return False
+            email_input.first.fill(username)
+            time.sleep(0.5)
+            self.logger.debug("Email/username rempli")
 
             # Champ mot de passe
             pwd_input = self.page.locator(
                 "input[name='password'], input[type='password'], "
                 "input[data-automation='login-sts-password']"
             )
-            if pwd_input.count() > 0:
-                pwd_input.first.fill(password)
-                self.logger.debug("Mot de passe rempli")
-            else:
-                self.logger.debug("Champ mot de passe non trouvé")
+            try:
+                pwd_input.first.wait_for(state="visible", timeout=5000)
+            except PlaywrightTimeout:
+                self.logger.warning("Champ mot de passe non trouvé (5 s) — login manuel")
                 return False
+            pwd_input.first.fill(password)
+            self.logger.debug("Mot de passe rempli")
 
             # Soumettre le formulaire
             submit_btn = self.page.locator(
@@ -479,8 +482,10 @@ class EtoroFetcher(BaseFetcher):
                     self.dismiss_cookies()
                     return True
 
-            # Phase 2 : après PASSIVE_PHASE_S, navigation active périodique
-            if elapsed > PASSIVE_PHASE_S:
+            # Phase 2 : après PASSIVE_PHASE_S, navigation active périodique —
+            # jamais tant qu'on est sur /login : le goto abandonnait le CAPTCHA
+            # ou la 2FA en cours et ramenait au formulaire vide (12/11/2026).
+            if elapsed > PASSIVE_PHASE_S and '/login' not in current_url:
                 if elapsed - last_active_check > ACTIVE_CHECK_INTERVAL_S:
                     last_active_check = elapsed
                     self.logger.debug(f"Vérification active session ({int(elapsed)}s)...")
