@@ -272,6 +272,9 @@ dossier = XMR
 # Collecte via un monero-wallet-rpc DISTANT (cf. Compta_xmr.md).
 # Cible SSH du serveur hébergeant wallet-rpc (clé SSH non-interactive requise) :
 wallet_rpc_ssh_host = user@monero-host.example.lan
+# Préparer la source avant la collecte (facultatif, toute section de site ;
+#   cf. Compta_site.md § 4.1). Ex. : ouvrir le volume chiffré des wallets.
+# pre_fetch_cmd = ~/bin/ouvrir-volume
 # Port du wallet-rpc côté serveur (bindé localhost là-bas) + port local du tunnel SSH
 wallet_rpc_port = 18083
 wallet_rpc_local_port = 28083
