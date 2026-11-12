@@ -511,6 +511,13 @@ class SgFetcher(BaseFetcher):
         if not self.debug and screenshot_path.exists():
             screenshot_path.unlink()
 
+    def _pass_en_attente(self):
+        """Vrai si la page « Pass Sécurité » attend l'acceptation sur le mobile."""
+        try:
+            return self.page.locator("text=Annuler l'opération").first.is_visible(timeout=500)
+        except Exception:
+            return False
+
     def _detect_2fa(self):
         """Détecte si l'authentification forte (2FA) est requise."""
         try:
@@ -533,7 +540,7 @@ class SgFetcher(BaseFetcher):
 
         Timeout: 3 minutes.
         """
-        TIMEOUT_2FA = 120  # 2 minutes
+        TIMEOUT_2FA = 300  # SG laisse ~5 min pour accepter (« Vous avez jusqu'à HHhMM »)
         CHECK_NAV_AFTER = 30  # Commencer navigation active après 30s
         CHECK_NAV_INTERVAL = 15  # Vérifier toutes les 15s
 
@@ -586,6 +593,15 @@ class SgFetcher(BaseFetcher):
                 self.logger.user_done()
                 time.sleep(3)
                 return
+
+            # Demande Pass Sécurité en cours : ni re-clic ni navigation, qui
+            # relanceraient une nouvelle demande et annuleraient celle du mobile
+            if self._pass_en_attente():
+                if elapsed - last_check_nav > CHECK_NAV_INTERVAL:
+                    last_check_nav = elapsed
+                    self.logger.info(f"  En attente 2FA sur le mobile ({int(elapsed)}s)...")
+                time.sleep(3)
+                continue
 
             # Re-cliquer "Continuer" si visible (SG peut présenter plusieurs étapes)
             if time.time() - last_click_continuer > 10:

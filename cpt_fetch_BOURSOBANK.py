@@ -380,7 +380,7 @@ class BbFetcher(BaseFetcher):
         Returns:
             True si connecté, False si timeout
         """
-        TIMEOUT_2FA = 120  # 2 minutes
+        TIMEOUT_2FA = 300  # 5 minutes : demande mobile à accepter, nouvel appareil compris
         RELOAD_AFTER = 60  # Reload (pas navigation) après 60s
         RELOAD_INTERVAL = 20
 
