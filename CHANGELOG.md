@@ -9,6 +9,18 @@ Chronique des versions de l'app, orientée utilisateur. Les changements internes
 
 Les trois derniers sont spécifiques au mode assisté ; 📘 concerne le mode classeur.
 
+## v5.34.0
+| 2026-11-12 | Collecte : SocGen, BoursoBank, eToro et Wise réparés ; nouvelle clé `pre_fetch_cmd` pour préparer la source d'un site avant sa collecte. |
+| ---------- | ------------------------------------------------------------ |
+
+**Détail :**
+
+- **Préparer la source d'un site** — nouvelle clé facultative `pre_fetch_cmd`, valable dans toute section de site de `config.ini` : une commande lancée avant la collecte du site (monter un volume, réveiller un serveur…). Si elle échoue ou dépasse 60 s, le site passe en ✗ « source non prête » sans lancer la collecte. Voir `Compta_site.md` § 4.1 et `Compta_xmr.md`.
+- **Société Générale** — pendant l'attente du Pass Sécurité, la collecte relançait la demande toutes les ~17 s (plusieurs notifications sur le mobile) et échouait. Elle attend désormais sans rien toucher, jusqu'à 5 minutes.
+- **BoursoBank** — la validation sur le mobile dispose de 5 minutes. Les exports de titres ne coupent plus la session (redirection vers la page de connexion, collecte partielle). Un mois de titres sans mouvement n'est plus compté comme un échec.
+- **eToro** — le formulaire de connexion est de nouveau rempli automatiquement (la collecte demandait parfois une connexion manuelle). La page n'est plus rechargée pendant le CAPTCHA ou la saisie du code.
+- **Wise** — le bouton d'export de l'historique, renommé « Export » par Wise, est de nouveau trouvé.
+
 ## v5.33.2
 | 2026-10-22 | Un accès dupliqué ne laisse plus de fichiers « non suivis » dans la copie git de l'App. |
 | ---------- | ------------------------------------------------------------ |
