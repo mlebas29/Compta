@@ -813,7 +813,7 @@ class BbFetcher(BaseFetcher):
             self.page.remove_listener("response", on_response)
 
     def _fetch_download(self, url, target_path, label, post_data=None, final=True):
-        """Téléchargement via requête HTTP directe (context.request).
+        """Téléchargement via requête HTTP directe (fetch() dans la page).
 
         Utilise les cookies du navigateur pour faire une requête directe, sans
         dépendre de la page courante (évite les problèmes de navigation et
@@ -833,28 +833,46 @@ class BbFetcher(BaseFetcher):
             True si succès, False sinon
         """
         try:
-            if post_data is not None:
-                response = self.context.request.post(url, form=post_data)
-            else:
-                response = self.context.request.get(url)
+            # fetch() exécuté DANS la page, pas context.request : ce dernier
+            # porte les cookies mais pas l'empreinte du navigateur, et
+            # BoursoBank y voit une 2ᵉ session — redirection
+            # /connexion/?ubiquite= et session coupée (12/11/2026, 2 runs).
+            res = self.page.evaluate(
+                """async ([url, form]) => {
+                    const init = {credentials: 'include'};
+                    if (form) {
+                        init.method = 'POST';
+                        init.body = new URLSearchParams(form);
+                    }
+                    const r = await fetch(url, init);
+                    const bytes = new Uint8Array(await r.arrayBuffer());
+                    let bin = '';
+                    for (let i = 0; i < bytes.length; i += 0x8000)
+                        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+                    return {status: r.status, ok: r.ok, url: r.url,
+                            ctype: r.headers.get('content-type') || '',
+                            body: btoa(bin)};
+                }""",
+                [url, post_data],
+            )
             method = 'POST' if post_data is not None else 'GET'
-            self.logger.info(f"  Requête directe {label} ({method}): HTTP {response.status}")
+            self.logger.info(f"  Requête directe {label} ({method}): HTTP {res['status']}")
 
-            if not response.ok:
+            if not res['ok']:
                 log = self.logger.error if final else self.logger.warning
-                log(f"  HTTP {response.status} sur {response.url}")
+                log(f"  HTTP {res['status']} sur {res['url']}")
                 return False
 
-            body = response.body()
+            body = base64.b64decode(res['body'])
 
             # Garde-fou : BoursoBank renvoie parfois HTTP 200 avec une page HTML
             # (session expirée, mauvaise URL de formulaire) au lieu du CSV. On
             # refuse d'enregistrer ce contenu — sinon le format échoue plus tard
             # sur un cryptique KeyError 'dateOp'.
-            ctype = (response.headers.get('content-type') or '').lower()
+            ctype = res['ctype'].lower()
             if 'text/html' in ctype or self.looks_like_html(body):
                 self.logger.error(
-                    f"  Réponse HTML (pas un CSV) sur {response.url} — "
+                    f"  Réponse HTML (pas un CSV) sur {res['url']} — "
                     "session expirée ou mauvais formulaire d'export ?")
                 return False
 
@@ -1089,6 +1107,21 @@ class BbFetcher(BaseFetcher):
                 self.page.locator("#form_submit").click(force=True)
                 time.sleep(2)  # Attendre rechargement complet
 
+                # Mois sans mouvement : BB n'affiche pas de lien d'export
+                # (Novembre, 12/11/2026). Libellé exact non capturé — la
+                # capture « titres_mois_sans_lien » ci-dessous le donnera.
+                empty = self.page.locator(
+                    "text=/Aucune? (opération|mouvement)/i").first
+                try:
+                    no_link = self.page.locator(
+                        "a:has-text('Exporter en CSV')").count() == 0
+                    if no_link and empty.is_visible(timeout=1000):
+                        self.logger.info(
+                            f"      Aucun mouvement en {month_text} — rien à exporter")
+                        continue
+                except Exception:
+                    pass
+
                 # Télécharger CSV si disponible (retry avec re-fetch du href si 401)
                 downloaded = False
                 for attempt in range(1, 4):
@@ -1124,6 +1157,7 @@ class BbFetcher(BaseFetcher):
                 if not downloaded:
                     # ❌ : un mois manquant est une étape en échec (verdict ⚠ de cpt_fetch)
                     self.logger.error(f"      Échec téléchargement {month_text} après 3 tentatives")
+                    self._dump_page_debug('titres_mois_sans_lien', force=True)
 
             self.logger.info("  Mouvements titres collectés")
             return True
