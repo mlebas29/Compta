@@ -718,8 +718,12 @@ def fetch_main(fetcher_class, description='', add_arguments=None, pre_run=None):
             inc_fetch_profile.record_run(
                 BASE_DIR, fetcher.site_config_section,
                 steps, fetcher.downloads, success)
-        except Exception:
-            pass
+        except Exception as e:
+            # Plus muet (#202) : un run non enregistré fausse le rapport du profil.
+            try:
+                fetcher.logger.warning(f"Profil de collecte non enregistré : {e}")
+            except Exception:
+                pass
         # Teardown abandonné (watchdog) : le driver Playwright peut être
         # mi-fermé → un exit normal risquerait de re-pendre au cleanup
         # interpréteur/atexit. On sort en dur avec le bon code retour, après

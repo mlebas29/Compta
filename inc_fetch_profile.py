@@ -19,7 +19,13 @@ format cassant bump le numéro → le store est JETÉ et reconstruit (cache jeta
 de migration ; « version » ≠ un « schéma » de cohérence classeur/config).
 """
 import json
+import os
+from contextlib import contextmanager
 from pathlib import Path
+try:
+    import fcntl          # Linux, WSL, macOS ; absent ailleurs → pas de verrou
+except ImportError:
+    fcntl = None
 from datetime import datetime
 from statistics import median
 
@@ -77,12 +83,41 @@ def load(base_dir):
 
 
 def save(base_dir, data):
-    """Écrit le store sous enveloppe versionnée {"version", "sites"}."""
+    """Écrit le store sous enveloppe versionnée {"version", "sites"}.
+
+    Fichier temporaire puis renommage (#202) : écrit sur place, deux écritures
+    simultanées s'entremêlaient (fichier corrompu, mesuré le 29/11/2026) et une
+    lecture tombée au milieu rendait {} — le save suivant effaçait alors tous les
+    autres sites.
+    """
     p = _store_path(base_dir)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"version": PROFILE_VERSION, "sites": data},
-                            ensure_ascii=False, indent=2),
-                 encoding='utf-8')
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps({"version": PROFILE_VERSION, "sites": data},
+                              ensure_ascii=False, indent=2),
+                   encoding='utf-8')
+    os.replace(tmp, p)
+
+
+@contextmanager
+def _verrou(base_dir):
+    """Verrou exclusif autour de lecture → modification → écriture (#202).
+
+    Les sites `parallel` sont des processus distincts : sans verrou, le dernier
+    qui écrit efface le run de l'autre (19 sites perdus sur 20 en simultané,
+    mesuré le 29/11/2026).
+    """
+    if fcntl is None:
+        yield
+        return
+    p = _store_path(base_dir).with_suffix('.lock')
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with open(p, 'a') as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
 
 
 def record_run(base_dir, site, steps, files, ok):
@@ -94,6 +129,11 @@ def record_run(base_dir, site, steps, files, ok):
     """
     if not site:
         return
+    with _verrou(base_dir):
+        _record_run(base_dir, site, steps, files, ok)
+
+
+def _record_run(base_dir, site, steps, files, ok):
     data = load(base_dir)
     prof = data.setdefault(site, {"steps": {}, "runs": 0})
 
