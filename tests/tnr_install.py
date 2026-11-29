@@ -25,6 +25,11 @@ pré-release, hors boucle rapide (comme `reverse`).
 Usage : python3 tests/tnr_install.py
 """
 
+# -h / --help : la docstring ci-dessus, avant tout import (rien ne se lance).
+if __name__ == '__main__' and __import__('sys').argv[1:2] in (['-h'], ['--help']):
+    print(__doc__.strip())
+    raise SystemExit(0)
+
 import os
 import shutil
 import subprocess

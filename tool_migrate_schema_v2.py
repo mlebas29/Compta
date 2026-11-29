@@ -33,6 +33,11 @@ multi-devises (PROD, TNR expected avec > 1 devise) nécessitent une étape
 supplémentaire de fusion des colonnes F-M (Budget) / M-T (CTRL2) → 1 col drill.
 À faire en Phase 5 quand tout sera stabilisé.
 """
+
+# -h / --help : la docstring ci-dessus, avant tout import (rien ne se lance).
+if __name__ == '__main__' and __import__('sys').argv[1:2] in (['-h'], ['--help']):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import sys
 from pathlib import Path
 

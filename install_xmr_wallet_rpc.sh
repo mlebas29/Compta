@@ -16,6 +16,8 @@
 # Sécurité : wallet-rpc est bindé sur 127.0.0.1 (jamais exposé) ; le poste y accède
 # par tunnel SSH. Les .keys restent chiffrées (le mot de passe wallet n'est PAS stocké
 # ici : il est envoyé par le poste à open_wallet via le tunnel).
+# -h / --help : cet en-tête, sans rien lancer.
+case "${1:-}" in -h|--help) sed -n '2,/^[^#]/{/^#/{s/^# \{0,1\}//;p}}' "$0" | grep -v '^-h / --help'; exit 0 ;; esac
 set -euo pipefail
 
 CONF_DIR="$HOME/.config"
