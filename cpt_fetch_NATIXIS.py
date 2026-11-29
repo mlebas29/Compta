@@ -113,7 +113,10 @@ class PeeFetcher(BaseFetcher):
         try:
             login_field.wait_for(state="visible", timeout=5000)
         except Exception:
-            # Pas de formulaire login après 5s → session active
+            # Pas de formulaire login après 5s : session active… ou page de
+            # maintenance, qui n'a pas de formulaire non plus.
+            if self._en_maintenance():
+                return False
             self.logger.info("Session active (profil Chrome)")
             return True
 
@@ -316,6 +319,25 @@ class PeeFetcher(BaseFetcher):
             self.logger.error(f"Erreur clavier virtuel: {e}")
             return False
 
+    def _en_maintenance(self):
+        """Vrai si la page affichée est l'avis « Site en maintenance » ; le journalise.
+
+        Le 12/11/2026, cet avis a passé pour une session active et a été
+        imprimé à la place des deux relevés (collecte ✓, PDF vides de données).
+        """
+        avis = self.page.locator("text=/site en maintenance/i")
+        try:
+            if not avis.first.is_visible():
+                return False
+        except Exception:
+            return False
+        try:
+            texte = " ".join(self.page.locator("body").inner_text(timeout=2000).split())
+        except Exception:
+            texte = "Site en maintenance"
+        self.logger.error(f"Site Natixis en maintenance : {texte[:200]}")
+        return True
+
     def print_page_pdf(self, url, filename, description):
         """Navigue vers une URL et imprime la page en PDF via CDP.
 
@@ -340,6 +362,8 @@ class PeeFetcher(BaseFetcher):
             except Exception:
                 self.logger.warning(f"Timeout chargement {description}")
 
+            if self._en_maintenance():
+                return None
             return self.save_page_as_pdf(filename)
 
         except Exception as e:
