@@ -9,6 +9,15 @@ Chronique des versions de l'app, orientée utilisateur. Les changements internes
 
 Les trois derniers sont spécifiques au mode assisté ; 📘 concerne le mode classeur.
 
+## v5.34.1
+| 2026-11-29 | Collecte : Natixis signale sa page de maintenance au lieu de la collecter ; le profil de collecte ne perd plus de passages entre sites parallèles. |
+| ---------- | ------------------------------------------------------------ |
+
+**Détail :**
+
+- **Natixis** — pendant une maintenance du site, la collecte affichait ✓ et rapportait deux PDF qui ne contenaient que l'avis de maintenance. Elle échoue désormais, avec le texte de l'avis dans le journal.
+- **Profil de collecte** (`tool_fetch_profile.py`) — quand des sites étaient collectés en parallèle, l'enregistrement de l'un pouvait effacer celui des autres, et parfois tout le profil. Les enregistrements ne se gênent plus.
+
 ## v5.34.0
 | 2026-11-12 | Collecte : SocGen, BoursoBank, eToro et Wise réparés ; nouvelle clé `pre_fetch_cmd` pour préparer la source d'un site avant sa collecte. |
 | ---------- | ------------------------------------------------------------ |
