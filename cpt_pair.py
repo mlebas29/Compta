@@ -141,7 +141,7 @@ def _extract_effective_date(op):
     """Extrait la date effective d'une opération depuis le libellé si disponible.
 
     Patterns reconnus :
-    - Carte à débit différé : 'CARTE X0612 31/12 LECLERC' → 31/12
+    - Carte à débit différé : 'CARTE X1234 31/12 SUPERMARCHE' → 31/12
     - Date explicite en début de libellé : '27/01/2026 Easycash bijoux' → 27/01/2026
     Retourne date_parsed en repli.
 

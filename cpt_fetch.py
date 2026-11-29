@@ -188,7 +188,7 @@ class ComptaFetcher:
 
         Args:
             site: Nom du site (ex: 'SOCGEN', 'WISE')
-            prefix: Préfixe de ligne (ex: '[YUH] ') pour démêler la sortie
+            prefix: Préfixe de ligne (ex: '[WISE] ') pour démêler la sortie
                     quand plusieurs sites collectent en parallèle (#147).
 
         Returns:

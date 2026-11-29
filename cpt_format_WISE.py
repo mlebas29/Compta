@@ -241,7 +241,7 @@ def parse_wise_xlsx(xlsx_file, verbose=False):
 #   BALANCE_TRANSACTION (NEUTRAL) → 2 jambes (conversion INTERNE entre soldes) :
 #                            débit Compte Wise <dev départ> (montant + frais)
 #                            + crédit Compte Wise <dev arrivée> (montant arrivée),
-#                            appariées par ref='-' (comme un change YUH).
+#                            appariées par ref='-'.
 # Le débit inclut TOUJOURS les frais de départ (confirmé : 4986.04+13.96 = -5000 USD).
 
 _TXN_TYPE_RE = re.compile(r'^"?(ACCRUAL_CHARGE|TRANSFER|BALANCE_TRANSACTION)')
