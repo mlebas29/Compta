@@ -9,6 +9,14 @@ Chronique des versions de l'app, orientée utilisateur. Les changements internes
 
 Les trois derniers sont spécifiques au mode assisté ; 📘 concerne le mode classeur.
 
+## v5.34.3
+| 2026-12-02 | Natixis : les arbitrages sont importés fonds par fonds. |
+| ---------- | ------------------------------------------------------------ |
+
+**Détail :**
+
+- **Natixis** — un arbitrage n'était importé que comme une ligne à 0, le montant dans le libellé, faute de savoir vers quels fonds il allait. La collecte ouvre désormais le détail de chaque arbitrage récent : l'import en tire une ligne par fonds (débit du fonds source, crédit de chaque fonds cible, catégorie @Arbitrage titres, somme nulle). Sans détail lisible, la ligne à 0 est gardée avec un avertissement.
+
 ## v5.34.2
 | 2026-12-02 | Import : deux opérations identiques d'un même relevé sont toutes deux importées ; Kraken importé quand l'export arrive en CSV au lieu de ZIP. |
 | ---------- | ------------------------------------------------------------ |
