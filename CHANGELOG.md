@@ -9,6 +9,15 @@ Chronique des versions de l'app, orientée utilisateur. Les changements internes
 
 Les trois derniers sont spécifiques au mode assisté ; 📘 concerne le mode classeur.
 
+## v5.34.2
+| 2026-12-02 | Import : deux opérations identiques d'un même relevé sont toutes deux importées ; Kraken importé quand l'export arrive en CSV au lieu de ZIP. |
+| ---------- | ------------------------------------------------------------ |
+
+**Détail :**
+
+- **Import** — deux opérations identiques d'un même relevé (même date, montant et libellé, par exemple deux frais prélevés le même jour) n'étaient importées qu'une fois, d'où un écart de solde dans les Contrôles. L'import ne compare plus qu'aux opérations déjà présentes dans le classeur. Un site qui livre plusieurs fichiers aux périodes chevauchantes les fusionne sans doublon, avec un avertissement à l'import.
+- **Kraken** — l'export arrive désormais en CSV au lieu d'un ZIP : il n'en sortait aucune opération ni position. Les deux formes sont acceptées. Une position dont Kraken n'imprime pas la valeur (« - ») est écartée avec un avertissement, au lieu de faire échouer la lecture.
+
 ## v5.34.1
 | 2026-11-29 | Collecte : Natixis signale sa page de maintenance au lieu de la collecter ; le profil de collecte ne perd plus de passages entre sites parallèles. |
 | ---------- | ------------------------------------------------------------ |
