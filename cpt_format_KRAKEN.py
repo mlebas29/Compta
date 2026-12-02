@@ -39,8 +39,9 @@ FIAT_ASSETS = {'EUR', 'USD', 'GBP', 'CHF'}
 SATOSHI_PER_BTC = 100_000_000  # 1 BTC = 100,000,000 satoshis
 
 EXPECTED_FILES = [
-    ('kraken-spot-balances-*.zip', 'glob', '1'),
-    ('kraken-spot-ledgers-*.zip', 'glob', '1'),
+    # ZIP jusqu'au 12/11/2026, CSV nu depuis le 02/12/2026 (même contenu)
+    ('kraken-spot-balances-*', 'glob', '1'),
+    ('kraken-spot-ledgers-*', 'glob', '1'),
 ]
 
 def log(message, verbose=False):
@@ -346,7 +347,7 @@ def process_paired_entries(entries, verbose=False):
 
     return [op_eur, op_btc]
 
-def parse_balances_csv(csv_file, verbose=False):
+def parse_balances_csv(csv_file, verbose=False, warn=None):
     """
     Parse Kraken balances.csv file (positions).
 
@@ -388,8 +389,18 @@ def parse_balances_csv(csv_file, verbose=False):
             if get_asset_type(asset) != 'crypto':
                 continue
 
-            # Parse value (remove thousands separator)
-            value = float(value_usd.replace(',', ''))
+            # Parse value (remove thousands separator). Kraken imprime parfois
+            # « - » au lieu du prix et de la valeur (export du 02/12/2026).
+            try:
+                value = float(value_usd.replace(',', ''))
+            except ValueError:
+                msg = (f"[KRAKEN] {asset} : valeur absente dans {csv_file.name} "
+                       f"(« {value_usd} ») — position non importée")
+                if warn:
+                    warn(msg)
+                else:
+                    print(f"⚠ {msg}", file=sys.stderr)
+                continue
 
             # Build position line
             # Format: Date;Ligne;Montant;Compte
@@ -435,6 +446,13 @@ def format_site(site_dir, verbose=False, logger=None):
     temp_dir.mkdir(exist_ok=True)
     for zip_path in site_dir.glob('*.zip'):
         extract_zips(zip_path, temp_dir, verbose)
+    # Export livré en CSV nu : même contenu que dans le ZIP, même renommage
+    import shutil
+    for csv_path in site_dir.glob('kraken-spot-*.csv'):
+        if 'balances' in csv_path.name.lower():
+            shutil.copy2(csv_path, temp_dir / 'positions_compte-kraken_parsed.csv')
+        elif 'ledgers' in csv_path.name.lower():
+            shutil.copy2(csv_path, temp_dir / 'operations_compte-kraken_parsed.csv')
 
     # 2. Variables pour stocker le solde EUR
     reserve_balance = None
@@ -447,7 +465,7 @@ def format_site(site_dir, verbose=False, logger=None):
         return ops
 
     def _parse_balances(f):
-        pos, _ = parse_balances_csv(f, verbose)
+        pos, _ = parse_balances_csv(f, verbose, warn=logger.warning)
         return pos
 
     # 3. Handlers pour process_files (cherche dans temp_dir pour fichiers extraits)
