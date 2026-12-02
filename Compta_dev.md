@@ -314,7 +314,7 @@ Liste complète : `requirements.txt` (Python) + `install.sh` (système).
 1. **Accès concurrent Excel** — plusieurs process LibreOffice/UNO simultanés causent des locks. Si import échoue avec « Fichier verrouillé » ou « Contrôles!A1 non lisible » : `killall -9 soffice.bin; rm -f ~/Compta/.~lock.*`.
 2. **Chrome profiles critiques** — supprimer `.chrome_profile_*/` déclenche le 2FA pour ce site.
 3. **Dates** : `DD/MM/YYYY` dans les CSV intermédiaires, format natif dans Excel.
-4. **NATIXIS arbitrages** — montant intégré dans le libellé (ex : « Modification répartition (1250,00€) »), pas dans la colonne montant.
+4. **NATIXIS arbitrages** — détail imprimé au clic (fonds source → fonds cibles, @Arbitrage titres à somme nulle) ; à défaut, ligne à 0 avec le montant dans le libellé (cf. [`docs/site_NATIXIS.md`](docs/site_NATIXIS.md)).
 5. **Filtrage temporel** : `max_days_back` dans `config.ini` (défaut 90 jours) évite les doublons avec d'anciennes opérations manuelles.
 6. **Catégorisation** : patterns dans `inc_category_mappings.py` (code) + `config_category_mappings.json` (utilisateur), utilisable par tous les formateurs via `inc_categorize.categorize_operation(libelle, SITE)`.
 7. **TNR avant commit** — toute modif qui touche `cpt_format_*`, `cpt_update`, `cpt_pair`, `inc_excel_*` doit passer au moins `roundtrip` + `fast` (cf. [`Compta_tests.md`](Compta_tests.md)).

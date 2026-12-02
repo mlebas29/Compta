@@ -14,10 +14,13 @@ Usage:
 Fichiers générés:
   - dropbox/NATIXIS/Mon épargne en détail - Natixis Interépargne.pdf
   - dropbox/NATIXIS/Historique et suivi de mes opérations - Natixis Interépargne.pdf
+  - dropbox/NATIXIS/Arbitrage AAAA-MM-JJ - Natixis Interépargne.pdf (un par arbitrage récent)
 """
 
+import re
 import sys
 import time
+from datetime import datetime, timedelta
 
 from inc_fetch import BaseFetcher, fetch_main, config
 
@@ -27,6 +30,10 @@ URL_OPERATIONS = "https://hsbc.epargnants.votreepargnesalariale.com/front/transa
 
 TIMEOUT_PAGE = 15000  # ms
 LOGIN_2FA_TIMEOUT = 180000  # ms — fin du login, 2FA SMS humaine comprise
+# Arbitrages dont on imprime le détail (fonds source → fonds cibles) : même fenêtre
+# que le filtrage à l'import, au-delà le détail serait écarté de toute façon.
+ARBITRAGE_JOURS = config.getint('NATIXIS', 'max_days_back',
+                                fallback=config.getint('general', 'max_days_back', fallback=91))
 
 
 # ============================================================================
@@ -51,7 +58,11 @@ Code SMS à chaque connexion (depuis 10/2026) : choisir « SMS », saisir le cod
 
 2. Positions
    → Épargne en détail → Imprimer (Ctrl+P) → garder le nom PDF
-   → dropbox/NATIXIS/"""
+   → dropbox/NATIXIS/
+
+3. Arbitrages (facultatif)
+   Historique → clic sur la ligne « Modification de placements »
+   → Imprimer → « Arbitrage AAAA-MM-JJ - Natixis Interépargne.pdf"""
 
 
 class PeeFetcher(BaseFetcher):
@@ -88,10 +99,13 @@ class PeeFetcher(BaseFetcher):
         )
         if not pdf_operations:
             failed.append("PDF opérations")
+        else:
+            self.step("Arbitrages")
+            self.print_arbitrages()
 
         total = len(self.downloads)
         if failed:
-            self.logger.warning(f"Collecte partielle: {total}/2 PDF, échecs: {', '.join(failed)}")
+            self.logger.warning(f"Collecte partielle: {total} PDF, échecs: {', '.join(failed)}")
         elif total:
             self.logger.info(f"Collecte {self.site_name} terminée ({total} PDF)")
         else:
@@ -337,6 +351,65 @@ class PeeFetcher(BaseFetcher):
             texte = "Site en maintenance"
         self.logger.error(f"Site Natixis en maintenance : {texte[:200]}")
         return True
+
+    def print_arbitrages(self):
+        """Imprime le détail de chaque arbitrage réalisé récent.
+
+        La liste de l'historique ne donne que le fonds source ; la répartition
+        (« Depuis le » / « Vers le ») n'apparaît qu'au clic sur la ligne, à URL
+        inchangée — d'où le clic puis le rechargement de la liste. Non bloquant :
+        sans détail, le formatage garde la ligne à 0 et l'avertit.
+        """
+        limite = datetime.now() - timedelta(days=ARBITRAGE_JOURS)
+        lignes = self._lignes_arbitrage()
+        dates = []
+        for texte in lignes:
+            m = re.search(r'(\d{2}/\d{2}/\d{4})', texte)
+            if not m or 'Réalisée' not in texte:
+                continue  # « Enregistrée » : demande en cours, pas encore exécutée
+            d = datetime.strptime(m.group(1), '%d/%m/%Y')
+            if d >= limite:
+                dates.append(m.group(1))
+        if not dates:
+            self.logger.info(f"Aucun arbitrage réalisé depuis {ARBITRAGE_JOURS} jours")
+            return
+
+        vus = {}
+        for date_str in dates:
+            rang = vus.get(date_str, 0)  # 2 arbitrages le même jour : n-ième ligne
+            vus[date_str] = rang + 1
+            nom_date = datetime.strptime(date_str, '%d/%m/%Y').strftime('%Y-%m-%d')
+            suffixe = f" ({rang + 1})" if rang else ""
+            filename = f"Arbitrage {nom_date}{suffixe} - Natixis Interépargne.pdf"
+            try:
+                self.page.goto(URL_OPERATIONS, wait_until="networkidle", timeout=30000)
+                self.page.locator("app-root").wait_for(state="attached", timeout=TIMEOUT_PAGE)
+                ligne = self._localiser_lignes().filter(has_text=date_str).nth(rang)
+                ligne.wait_for(state="visible", timeout=TIMEOUT_PAGE)
+                ligne.click()
+                self.page.get_by_text("Vers le").first.wait_for(state="visible", timeout=TIMEOUT_PAGE)
+                time.sleep(1)
+                if not self.save_page_as_pdf(filename):
+                    self.logger.warning(f"  Détail arbitrage du {date_str} non imprimé")
+            except Exception as e:
+                self.logger.warning(f"  Détail arbitrage du {date_str} inaccessible : {e}")
+                self._dump_page_debug(f"arbitrage_{nom_date}", force=True)
+
+    def _localiser_lignes(self):
+        """Lignes du tableau de l'historique portant un arbitrage."""
+        return self.page.locator("tr, [role='row']").filter(
+            has_text=re.compile(r"Modification de placements"))
+
+    def _lignes_arbitrage(self):
+        """Texte de chaque ligne d'arbitrage de la liste (page déjà chargée)."""
+        try:
+            textes = self._localiser_lignes().all_inner_texts()
+        except Exception as e:
+            self.logger.warning(f"  Lignes d'arbitrage introuvables : {e}")
+            textes = []
+        if not textes:
+            self._dump_page_debug("arbitrages_liste", force=True)
+        return [" ".join(t.split()) for t in textes]
 
     def print_page_pdf(self, url, filename, description):
         """Navigue vers une URL et imprime la page en PDF via CDP.

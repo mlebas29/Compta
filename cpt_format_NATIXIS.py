@@ -54,7 +54,78 @@ except ImportError:
 EXPECTED_FILES = [
     ('Historique et suivi de mes opérations - Natixis Interépargne.pdf', 'exact', '1'),
     ('Mon épargne en détail - Natixis Interépargne.pdf', 'exact', '1'),
+    ('Arbitrage *.pdf', 'glob', '0+'),
 ]
+
+CATEGORIE_ARBITRAGE = '@Arbitrage titres'
+_RE_FONDS = re.compile(r'(HSBC EE[A-Z\s\-]+?[EG])(?=\s+\d|\s*$)')
+_RE_MONTANT = re.compile(r'(\d[\d\s]*(?:,\d{1,2})?)\s*EUR')
+
+
+def _montant_float(txt):
+    return float(txt.replace(' ', '').replace('\u202f', '').replace(',', '.'))
+
+
+def _fonds_et_montants(section):
+    """[(fonds, montant)] d'un bloc « Depuis le » ou « Vers le ».
+
+    Chaque fonds prend le premier montant qui le suit (« Total : 15 000 EUR net »,
+    même ligne ou suivante) ; une ligne « PEE… » ou « Total » seul coupe
+    l'attente, son montant étant celui du plan ou de l'opération, pas du fonds.
+    """
+    resultat, attente = [], None
+    for ligne in section.split('\n'):
+        ligne = ligne.strip()
+        if not ligne:
+            continue
+        if ligne.startswith('PEE') or ligne == 'Total':
+            attente = None
+            continue
+        m = _RE_FONDS.search(ligne)
+        if m:
+            attente = m.group(1).strip()
+            ligne = ligne[m.end():]
+        if attente:
+            mm = _RE_MONTANT.search(ligne)
+            if mm:
+                resultat.append((attente, _montant_float(mm.group(1))))
+                attente = None
+    return resultat
+
+
+def process_pdf_arbitrage(file_path):
+    """Détail d'un arbitrage (imprimé par le fetch au clic sur la ligne).
+
+    Date : « Date de la demande » de la page, à défaut le nom du fichier
+    (« Arbitrage AAAA-MM-JJ… », date lue dans la liste par le fetch).
+    Sortie : −montant sur le fonds source, +montant sur chaque fonds cible,
+    catégorie @Arbitrage titres ; somme nulle, donc solde inchangé.
+    """
+    m = re.search(r'Arbitrage (\d{4})-(\d{2})-(\d{2})', Path(file_path).name)
+    if not m or pdfplumber is None:
+        return []
+    date_str = f"{m.group(3)}/{m.group(2)}/{m.group(1)}"
+    with pdfplumber.open(file_path) as pdf:
+        texte = "\n".join(pg.extract_text() or '' for pg in pdf.pages)
+    if 'Depuis le' not in texte or 'Vers le' not in texte:
+        return []
+    md = re.search(r'Date de la demande\s+(\d{2}/\d{2}/\d{4})', texte)
+    if md:
+        date_str = md.group(1)
+    avant, apres = texte.split('Vers le', 1)
+    sources = _fonds_et_montants(avant.split('Depuis le', 1)[1])
+    cibles = _fonds_et_montants(apres)
+    if not sources or not cibles:
+        return []
+    if abs(sum(x for _, x in sources) - sum(x for _, x in cibles)) > 0.01:
+        return []
+    lignes = []
+    for fonds, montant in sources:
+        lignes.append((fonds, -montant))
+    for fonds, montant in cibles:
+        lignes.append((fonds, montant))
+    return [f"{date_str};{fonds};{montant:.2f};EUR;;;{CATEGORIE_ARBITRAGE};{ACCOUNT_NAME};"
+            for fonds, montant in lignes]
 
 MAX_ACCOUNTS = 1
 
@@ -451,9 +522,20 @@ def process_pdf_printed(file_path):
 # Variable module pour stocker les positions PDF (communication entre handlers)
 _pdf_positions = []
 
+# Dates des arbitrages dont le détail a été lu (pour retirer la ligne à 0)
+_arbitrages_detail = set()
+_arbitrages_illisibles = []
+
 def _process_pdf_wrapper(pdf_file):
     """Wrapper pour process_pdf_printed - retourne les ops, stocke les pos."""
     global _pdf_positions
+    if Path(pdf_file).name.startswith('Arbitrage '):
+        lignes = process_pdf_arbitrage(pdf_file)
+        if lignes:
+            _arbitrages_detail.add(lignes[0].split(';', 1)[0])
+        else:
+            _arbitrages_illisibles.append(Path(pdf_file).name)
+        return lignes
     output_lines, header = process_pdf_printed(pdf_file)
     if "Ligne" in header:
         # Format positions - stocker dans variable module, retourner liste vide
@@ -476,6 +558,8 @@ def format_site(site_dir, verbose=False, logger=None):
 
     global _pdf_positions
     _pdf_positions = []  # Reset à chaque appel
+    _arbitrages_detail.clear()
+    _arbitrages_illisibles.clear()
 
     handlers = [
         ('*.pdf', _process_pdf_wrapper, 'ops'),
@@ -484,6 +568,20 @@ def format_site(site_dir, verbose=False, logger=None):
         ('positions*.csv', process_positions, 'pos'),
     ]
     ops, pos = process_files(site_dir, handlers, verbose, SITE, logger=logger)
+
+    for nom in _arbitrages_illisibles:
+        logger.warning(f"[{SITE}] {nom} : répartition illisible (fonds ou totaux) — ligne à 0 gardée")
+    # La ligne « Modification de placements » à 0 de l'historique ne sert que
+    # de trace : elle cède la place au détail quand il a été lu.
+    gardees = []
+    for op in ops:
+        arbitrage = op[1].startswith('Modification')
+        if arbitrage and op[0] in _arbitrages_detail:
+            continue
+        if arbitrage:
+            logger.warning(f"[{SITE}] Arbitrage du {op[0]} sans détail : seule la ligne à 0 est importée")
+        gardees.append(op)
+    ops = gardees
 
     # Ajouter les positions PDF stockées par le wrapper
     pos.extend(lines_to_tuples(_pdf_positions))
