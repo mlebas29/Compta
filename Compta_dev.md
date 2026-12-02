@@ -104,6 +104,7 @@ Comparaison **CSV vs Excel** (jamais CSV vs CSV) :
 - Champs comparés : `Date + Compte + Montant + Libellé`
 - Champs exclus : Réf, Catégorie, Commentaire, méta-opérations `#Solde` / `#Balance` / `#Info`
 - Le set `existing_ops` (opérations Excel) est **immutable** pendant la boucle CSV — sinon on éliminerait les doublons légitimes intra-CSV (3 arbitrages le même jour au même montant, par exemple).
+- Un site qui livre plusieurs fichiers d'opérations aux périodes chevauchantes (Yuh) règle le recouvrement au format : `process_files(..., dedup_across_files=True)` garde une ligne répétée dans un fichier, mais une seule source pour une ligne présente dans plusieurs fichiers, et l'avertit à l'import.
 
 ### Appariement (linked operations)
 

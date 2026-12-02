@@ -603,7 +603,6 @@ class ComptaExcelImport(ComptaExcel):
 
         unique_lines = []
         soldes_par_compte = {}
-        seen_keys = set()
 
         for op in all_ops:
             categorie = op.categorie
@@ -631,11 +630,11 @@ class ComptaExcelImport(ComptaExcel):
 
             key = f"{date_norm};{compte_norm};{montant_norm};{label_norm}"
 
-            if key not in existing_ops and key not in seen_keys:
+            # Comparaison au classeur seulement, jamais entre lignes importées :
+            # deux opérations identiques d'un même relevé sont réelles. Le
+            # recouvrement entre fichiers se règle au format (dedup_across_files).
+            if key not in existing_ops:
                 unique_lines.append(op)
-                seen_keys.add(key)
-            elif key in seen_keys:
-                self.logger.verbose(f"  INTRA-BATCH doublon: {key}")
             else:
                 self.stats['duplicates_skipped'] += 1
 

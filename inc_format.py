@@ -427,7 +427,8 @@ def _validate_file(f, site_name, logger=None):
     return True
 
 
-def process_files(site_dir, handlers, verbose=False, site_name=None, logger=None):
+def process_files(site_dir, handlers, verbose=False, site_name=None, logger=None,
+                  dedup_across_files=False):
     """Boucle générique sur les fichiers d'un répertoire site.
 
     Args:
@@ -439,6 +440,10 @@ def process_files(site_dir, handlers, verbose=False, site_name=None, logger=None
         verbose: Mode verbose
         site_name: Nom du site pour les logs (optionnel)
         logger: Logger optionnel
+        dedup_across_files: pour un site dont plusieurs fichiers d'opérations
+            peuvent se recouvrir (rapports de périodes chevauchantes) : une ligne
+            répétée dans un même fichier est gardée, répétée d'un fichier à
+            l'autre elle n'est gardée qu'une fois (cf. deduplicate_cross_file_ops)
 
     Returns:
         tuple: (operations, positions) - listes de tuples
@@ -454,6 +459,7 @@ def process_files(site_dir, handlers, verbose=False, site_name=None, logger=None
     site_dir = Path(site_dir)
     all_ops = []
     all_pos = []
+    ops_by_file = {}  # dedup_across_files : opérations groupées par fichier
     processed_files = set()
 
     for pattern, func, target in handlers:
@@ -491,7 +497,9 @@ def process_files(site_dir, handlers, verbose=False, site_name=None, logger=None
                         tuples.append(item)
 
                 # Ajouter à la bonne liste
-                if target == 'ops':
+                if target == 'ops' and dedup_across_files:
+                    ops_by_file.setdefault(f.name, []).extend(tuples)
+                elif target == 'ops':
                     all_ops.extend(tuples)
                 else:
                     all_pos.extend(tuples)
@@ -502,6 +510,9 @@ def process_files(site_dir, handlers, verbose=False, site_name=None, logger=None
                 else:
                     print(f"⚠ [{site_name or 'FORMAT'}] Erreur {f.name}: {e}", file=sys.stderr)
 
+    if ops_by_file:
+        all_ops.extend(deduplicate_cross_file_ops(ops_by_file, site_name, logger))
+
     # Filtrage par date centralisé (si configuré pour ce site)
     if site_name:
         config_file = base_dir() / 'config.ini'
@@ -510,6 +521,48 @@ def process_files(site_dir, handlers, verbose=False, site_name=None, logger=None
             all_ops = filter_ops_by_date(all_ops, max_days_back, verbose, site_name, logger)
 
     return all_ops, all_pos
+
+
+def deduplicate_cross_file_ops(ops_by_file, site_name=None, logger=None):
+    """Fusionne les opérations de plusieurs fichiers qui peuvent se recouvrir.
+
+    Une ligne répétée DANS un fichier est une vraie répétition (deux achats
+    identiques le même jour) : gardée. Une ligne présente dans PLUSIEURS fichiers
+    vient du recouvrement des périodes : gardée autant de fois que dans le fichier
+    qui la contient le plus, une seule source par ligne. La déduplication de
+    l'import ne compare ensuite qu'au classeur, jamais les lignes entre elles.
+
+    Args:
+        ops_by_file: dict {nom de fichier: [tuples]}
+    Returns:
+        list: opérations fusionnées
+    """
+    counts = {}  # ligne -> {fichier: occurrences}
+    for fname, lines in ops_by_file.items():
+        for line in lines:
+            d = counts.setdefault(line, {})
+            d[fname] = d.get(fname, 0) + 1
+
+    # Ligne partagée : le fichier qui en a le plus est son seul fournisseur
+    owner = {line: max(fmap, key=fmap.get) for line, fmap in counts.items() if len(fmap) > 1}
+
+    result = []
+    n_dedup = 0
+    for fname, lines in ops_by_file.items():
+        for line in lines:
+            if line in owner and owner[line] != fname:
+                n_dedup += 1
+            else:
+                result.append(line)
+
+    if n_dedup:
+        msg = (f"[{site_name or 'FORMAT'}] {len(ops_by_file)} fichiers qui se recouvrent : "
+               f"{n_dedup} opération(s) en double d'un fichier à l'autre ignorée(s)")
+        if logger:
+            logger.warning(msg)
+        else:
+            print(f"⚠ {msg}", file=sys.stderr)
+    return result
 
 
 def lines_to_tuples(lines, expected_fields=None):
